@@ -139,7 +139,8 @@ defmodule AshStateMachine do
       no_such_state(changeset, target)
   end
 
-  def transition_state(%{action_type: :update} = changeset, target) do
+  def transition_state(%{action_type: type, action: action} = changeset, target)
+      when type == :update or (type == :destroy and action.soft?) do
     attribute = AshStateMachine.Info.state_machine_state_attribute!(changeset.resource)
     old_state = Map.get(changeset.data, attribute)
 
@@ -177,7 +178,7 @@ defmodule AshStateMachine do
   end
 
   def transition_state(other, _target) do
-    Ash.Changeset.add_error(other, "Can't transition states on destroy actions")
+    Ash.Changeset.add_error(other, "Can't transition states on non-soft destroy actions")
   end
 
   defp find_and_perform_transition(changeset, old_state, attribute, target) do

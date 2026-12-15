@@ -73,6 +73,21 @@ defmodule AshStateMachineTest do
       assert Exception.message(reason) =~ ~r/no matching transition/i
     end
 
+    test "soft destroy actions can transition states" do
+      state_machine = Verification.create!() |> Verification.begin!()
+
+      assert Verification.archive!(state_machine, return_destroyed?: true).state == :archived
+      assert Ash.get!(Verification, state_machine.id).state == :archived
+    end
+
+    test "soft destroy actions do not allow invalid transitions" do
+      state_machine = Verification.create!()
+
+      assert {:error, reason} = Verification.archive(state_machine)
+      assert Exception.message(reason) =~ ~r/no matching transition/i
+      assert Ash.get!(Verification, state_machine.id).state == :pending
+    end
+
     test "create actions without `upsert? true` do not compile" do
       result =
         capture_io(:stderr, fn ->
@@ -128,7 +143,7 @@ defmodule AshStateMachineTest do
       assert result =~ ~r/must allow transitions from all states/
     end
 
-    test "any action other than update or create with upsert? true does not compile" do
+    test "any action other than update, create with upsert? true, or soft destroy does not compile" do
       result =
         capture_io(:stderr, fn ->
           defmodule DeleteAction do
@@ -152,7 +167,7 @@ defmodule AshStateMachineTest do
           end
         end)
 
-      assert result =~ ~r/no such create or update action/
+      assert result =~ ~r/no such create, update, or soft destroy action/
     end
   end
 
