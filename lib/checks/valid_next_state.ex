@@ -32,9 +32,10 @@ defmodule AshStateMachine.Checks.ValidNextState do
 
   def filter(
         _actor,
-        %{changeset: %Ash.Changeset{action_type: :update} = changeset} = _context,
+        %{changeset: %Ash.Changeset{action_type: type, action: action} = changeset} = _context,
         _options
-      ) do
+      )
+      when type == :update or (type == :destroy and action.soft?) do
     attribute = AshStateMachine.Info.state_machine_state_attribute!(changeset.resource)
 
     if changeset.context[:private][:pre_flight_authorization?] &&

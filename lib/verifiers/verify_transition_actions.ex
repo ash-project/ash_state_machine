@@ -36,6 +36,7 @@ defmodule AshStateMachine.Verifiers.VerifyTransitionActions do
 
   defp validate(nil, _, _), do: {:error, :no_such_action}
   defp validate(%{type: :update}, _, _), do: :ok
+  defp validate(%{type: :destroy, soft?: true}, _, _), do: :ok
   defp validate(%{type: :create, upsert?: false}, _, _), do: {:error, :create_must_upsert}
 
   defp validate(%{type: :create}, %{from: from}, all_states) do
@@ -50,7 +51,7 @@ defmodule AshStateMachine.Verifiers.VerifyTransitionActions do
   defp error_message(err, action) do
     case err do
       :no_such_action ->
-        "Transition configured with action `:#{action}` but no such create or update action is defined. Actions must be of type update or create with `upsert?: true`"
+        "Transition configured with action `:#{action}` but no such create, update, or soft destroy action is defined. Actions must be of type update, create with `upsert?: true`, or destroy with `soft?: true`"
 
       :create_must_upsert ->
         "Transition configured with non-upsert create action `:#{action}`. Create actions must be configured with `upsert? true` to allow state transitions."

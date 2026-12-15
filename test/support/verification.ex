@@ -21,6 +21,7 @@ defmodule Verification do
       transition(:begin_always_atomic, from: :pending, to: :executing)
       transition(:reset, from: :*, to: :pending)
       transition(:broken_upsert, from: :*, to: [:foo, :bar])
+      transition(:archive, from: :executing, to: :archived)
     end
   end
 
@@ -84,6 +85,11 @@ defmodule Verification do
       upsert? true
       change transition_state(:pending)
     end
+
+    destroy :archive do
+      soft? true
+      change transition_state(:archived)
+    end
   end
 
   attributes do
@@ -95,5 +101,6 @@ defmodule Verification do
     define :begin
     define :reset
     define :broken_upsert
+    define :archive
   end
 end
