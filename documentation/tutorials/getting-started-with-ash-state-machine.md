@@ -200,42 +200,75 @@ Note: You must define transitions for your actions. If you call
 
 ## Transitions and stale records
 
-In an atomic update, the transition is checked in the `UPDATE` statement,
-against the state that is stored. In a non-atomic update, for example one with
-`require_atomic? false` and a change that can't be done atomically, it's checked
-against the record the action was called with. If something else changed the
-state after that record was read, the transition is checked against the old
-state.
+The record you call an action with may be out of date: something else can change
+its state after you read it. Whether `transition_state` notices depends on
+whether the action runs atomically.
 
-To check it against the stored state in a non-atomic update, either:
+- **Atomic actions** check the transition in the `UPDATE` statement, against the
+  stored state. If it isn't allowed, you get a `NoMatchingTransition` error and
+  nothing is written. Update actions are atomic by default, so usually there is
+  nothing you need to do.
+- **Non-atomic actions** check the transition against the record you passed in.
+  If that record is stale, a transition that should be rejected can succeed and
+  overwrite the stored state. An action can run this way if it sets
+  `require_atomic? false`.
 
-- Add `always_atomic?: true` to the change. The transition is then checked in
-  the `UPDATE`, even though the rest of the action isn't atomic. This needs a
-  data layer that supports atomic updates. Until the record is written, other
-  changes and hooks see the old state.
+If your action can't be atomic, use one of the options below to check against the
+stored state.
 
-  ```elixir
-  update :cancel do
-    require_atomic? false
-    change SomeNonAtomicChange
-    change transition_state(:cancelled), always_atomic?: true
-  end
-  ```
+### Option 1: `always_atomic?: true`
 
-- Pass `recheck?: true`, and read the record again before the action runs, for
-  example with `get_and_lock_for_update()`. If the state has changed, the
-  transition is checked again in a `before_action` hook. Declare the lock
-  before the transition. `next_state` accepts `recheck?: true` too, and it
-  can't be made atomic.
+Prefer this one for `transition_state`. The transition is checked in the `UPDATE`,
+even though the rest of the action isn't atomic.
 
-  ```elixir
-  update :cancel do
-    require_atomic? false
-    change get_and_lock_for_update()
-    change transition_state(:cancelled, recheck?: true)
-  end
-  ```
+```elixir
+update :cancel do
+  require_atomic? false
+  change SomeNonAtomicChange
+  change transition_state(:cancelled), always_atomic?: true
+end
+```
 
+Until the record is written, other changes and hooks see the old state. They also
+run before the transition is checked, so put side effects like sending an email in
+an `after_action` or `after_transaction` hook that only acts on success.
+
+### Option 2: lock the record, and use `recheck?: true`
+
+Use this if other changes or hooks need to see the new state before the record is
+written, or if you use `next_state`, which can't be made atomic.
+
+```elixir
+update :cancel do
+  require_atomic? false
+  change get_and_lock_for_update()
+  change transition_state(:cancelled, recheck?: true)
+end
+```
+
+`get_and_lock_for_update()` reads the record again and locks it before the action
+runs. If the state has changed, `recheck?: true` checks the transition again.
+Declare the lock before the transition.
+
+You need both. `recheck?: true` doesn't read the record itself, so on its own it
+does not protect you from stale records.
+
+### Data layer support
+
+| | AshPostgres | AshSqlite 0.4+ | AshSqlite before 0.4 |
+|---|---|---|---|
+| Atomic actions | Yes | Yes | No, they run non-atomically |
+| `always_atomic?: true` | Yes | Yes | No, returns an error |
+| Lock and `recheck?: true` | Yes | No, returns an error | No, returns an error |
+
+With AshSqlite, upgrade to 0.4 or later. Before that, `transition_state` always
+checks the record you passed in, even in actions that don't set
+`require_atomic? false`. SQLite has no row locks, so `next_state` can't be checked
+against the stored state there. Use `transition_state` if you need that.
+
+For other data layers, atomic checks need support for raising errors from
+expressions, which you can check with
+`Ash.DataLayer.data_layer_can?(MyApp.Order, :expr_error)`.
 
 # Conditional state transitions
 

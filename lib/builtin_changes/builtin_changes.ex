@@ -17,8 +17,8 @@ defmodule AshStateMachine.BuiltinChanges do
   ## Options
 
   * `:recheck?` - Check the transition again in a `before_action` hook if the record's state
-    has changed by then, for example because `get_and_lock_for_update()` read it again.
-    Declare the lock before this change. Defaults to `false`.
+    has changed by then. This doesn't read the record again itself, so use it with
+    `get_and_lock_for_update()`, declared before this change. Defaults to `false`.
   """
   def transition_state(target, opts \\ []) do
     {AshStateMachine.BuiltinChanges.TransitionState,
@@ -28,11 +28,14 @@ defmodule AshStateMachine.BuiltinChanges do
   @doc """
   Try and transition to the next state. Must be only one possible next state.
 
+  This can't be done atomically, so the next state is picked using the record the action was
+  called with, which may be out of date. See [Transitions and stale records](getting-started-with-ash-state-machine.md#transitions-and-stale-records)
+
   ## Options
 
   * `:recheck?` - Pick the next state again in a `before_action` hook if the record's state
-    has changed by then, for example because `get_and_lock_for_update()` read it again.
-    Declare the lock before this change. Defaults to `false`.
+    has changed by then. This doesn't read the record again itself, so use it with
+    `get_and_lock_for_update()`, declared before this change. Defaults to `false`.
   """
   def next_state(opts \\ []) do
     {AshStateMachine.BuiltinChanges.NextState, Keyword.validate!(opts, recheck?: false)}
